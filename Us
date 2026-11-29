@@ -1,0 +1,426 @@
+--// ESP + Role ESP + Health ESP + Mobile UI Toggle | LocalScript
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+
+local LocalPlayer = Players.LocalPlayer
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+-- ========== CONFIG ==========
+local Config = {
+    ESP = false,
+    ShowRoles = false,
+    ShowHealth = false,     -- ใหม่: แสดง HP
+    ESPColor = Color3.fromRGB(255, 60, 60),
+    ESPTeamCheck = true,
+    ToggleKey = Enum.KeyCode.RightShift,
+}
+
+local RoleColors = {
+    ["SCP"]        = Color3.fromRGB(200, 30, 30),
+    ["Class-D"]    = Color3.fromRGB(255, 140, 0),
+    ["Foundation"] = Color3.fromRGB(60, 140, 255),
+    ["Scientist"]  = Color3.fromRGB(100, 220, 100),
+    ["Security"]   = Color3.fromRGB(80, 160, 255),
+    ["MTF"]        = Color3.fromRGB(0, 200, 200),
+    ["Chaos"]      = Color3.fromRGB(150, 60, 200),
+    ["Spectator"]  = Color3.fromRGB(150, 150, 150),
+}
+local DefaultRoleColor = Color3.fromRGB(255, 255, 255)
+
+-- ========== GUI ==========
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SimpleCheatUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.Parent = CoreGui
+
+local BTN_HEIGHT = isMobile and 44 or 32
+local MAIN_WIDTH = isMobile and 270 or 230
+local MAIN_HEIGHT = isMobile and 230 or 180
+
+-- ---------- Main Frame ----------
+local Main = Instance.new("Frame")
+Main.Name = "Main"
+Main.Size = UDim2.new(0, MAIN_WIDTH, 0, MAIN_HEIGHT)
+Main.Position = UDim2.new(0, 20, 0, 40)
+Main.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Draggable = true
+Main.Parent = ScreenGui
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 10)
+
+local stroke = Instance.new("UIStroke", Main)
+stroke.Color = Color3.fromRGB(80, 80, 100)
+stroke.Thickness = 1
+
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 36)
+TitleBar.BackgroundColor3 = Color3.fromRGB(35, 35, 45)
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = Main
+Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 10)
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, -45, 1, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "  ⚡ Simple Cheat"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = isMobile and 16 or 14
+Title.Parent = TitleBar
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 32, 0, 32)
+CloseBtn.Position = UDim2.new(1, -38, 0, 2)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 50)
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 16
+CloseBtn.AutoButtonColor = false
+CloseBtn.Parent = TitleBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 8)
+
+-- ---------- Floating Open Button ----------
+local FloatBtn = Instance.new("TextButton")
+FloatBtn.Name = "FloatBtn"
+FloatBtn.Size = UDim2.new(0, isMobile and 56 or 44, 0, isMobile and 56 or 44)
+FloatBtn.Position = UDim2.new(0, 20, 0.5, -30)
+FloatBtn.BackgroundColor3 = Color3.fromRGB(60, 140, 80)
+FloatBtn.BorderSizePixel = 0
+FloatBtn.Text = "⚡"
+FloatBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FloatBtn.Font = Enum.Font.GothamBold
+FloatBtn.TextSize = isMobile and 26 or 20
+FloatBtn.Visible = false
+FloatBtn.Active = true
+FloatBtn.Draggable = true
+FloatBtn.AutoButtonColor = false
+FloatBtn.Parent = ScreenGui
+Instance.new("UICorner", FloatBtn).CornerRadius = UDim.new(1, 0)
+
+local floatStroke = Instance.new("UIStroke", FloatBtn)
+floatStroke.Color = Color3.fromRGB(30, 80, 45)
+floatStroke.Thickness = 2
+
+-- ---------- Toggle helper ----------
+local function makeToggle(text, yPos, key)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, BTN_HEIGHT)
+    btn.Position = UDim2.new(0, 10, 0, yPos)
+    btn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    btn.BorderSizePixel = 0
+    btn.Text = text .. ": OFF"
+    btn.TextColor3 = Color3.fromRGB(220, 220, 220)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = isMobile and 15 or 13
+    btn.AutoButtonColor = false
+    btn.Parent = Main
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    btn.MouseButton1Click:Connect(function()
+        Config[key] = not Config[key]
+        btn.Text = text .. ": " .. (Config[key] and "ON" or "OFF")
+        btn.BackgroundColor3 = Config[key] and Color3.fromRGB(60, 140, 80) or Color3.fromRGB(45, 45, 55)
+    end)
+    return btn
+end
+
+local y = 44
+makeToggle("ESP", y, "ESP"); y = y + BTN_HEIGHT + 6
+makeToggle("Show Roles", y, "ShowRoles"); y = y + BTN_HEIGHT + 6
+makeToggle("Show Health", y, "ShowHealth")
+
+-- ========== ระบบเปิด/ปิด UI ==========
+local uiVisible = true
+local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+local function showNotify(text)
+    local notify = Instance.new("TextLabel")
+    notify.Size = UDim2.new(0, isMobile and 260 or 200, 0, 36)
+    notify.Position = UDim2.new(0.5, isMobile and -130 or -100, 0, 50)
+    notify.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+    notify.BackgroundTransparency = 0.1
+    notify.Text = text
+    notify.TextColor3 = Color3.fromRGB(255, 255, 255)
+    notify.Font = Enum.Font.GothamBold
+    notify.TextSize = isMobile and 15 or 13
+    notify.Parent = ScreenGui
+    Instance.new("UICorner", notify).CornerRadius = UDim.new(0, 8)
+
+    task.delay(1.2, function()
+        TweenService:Create(notify, tweenInfo, {
+            BackgroundTransparency = 1,
+            TextTransparency = 1,
+        }):Play()
+        task.wait(0.25)
+        notify:Destroy()
+    end)
+end
+
+local function setUIVisible(state)
+    uiVisible = state
+    if state then
+        Main.Visible = true
+        Main.Size = UDim2.new(0, 0, 0, 0)
+        Main.BackgroundTransparency = 1
+        TweenService:Create(Main, tweenInfo, {
+            Size = UDim2.new(0, MAIN_WIDTH, 0, MAIN_HEIGHT),
+            BackgroundTransparency = 0,
+        }):Play()
+        FloatBtn.Visible = false
+        showNotify("UI: Shown")
+    else
+        TweenService:Create(Main, tweenInfo, {
+            Size = UDim2.new(0, 0, 0, 0),
+            BackgroundTransparency = 1,
+        }):Play()
+        task.delay(0.2, function()
+            if not uiVisible then Main.Visible = false end
+        end)
+        FloatBtn.Visible = true
+        showNotify("UI: Hidden")
+    end
+end
+
+CloseBtn.MouseButton1Click:Connect(function() setUIVisible(false) end)
+FloatBtn.MouseButton1Click:Connect(function() setUIVisible(true) end)
+
+UserInputService.InputBegan:Connect(function(input, gp)
+    if gp then return end
+    if input.KeyCode == Config.ToggleKey then
+        setUIVisible(not uiVisible)
+    end
+end)
+
+local lastTap = 0
+UserInputService.TouchTap:Connect(function(pos, gp)
+    if gp then return end
+    if not isMobile then return end
+    local cam = Workspace.CurrentCamera
+    local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+
+    if pos.X > vp.X - 80 and pos.Y < 80 then
+        local now = tick()
+        if now - lastTap < 0.4 then
+            setUIVisible(not uiVisible)
+            lastTap = 0
+        else
+            lastTap = now
+        end
+    end
+end)
+
+-- ========== ESP + ROLE + HEALTH ==========
+local espObjects = {}
+
+local function getRole(player)
+    for _, key in ipairs({"Role", "role", "Team", "Occupation", "Class"}) do
+        local v = player:GetAttribute(key)
+        if type(v) == "string" and v ~= "" then return v end
+    end
+    if player.Team then return player.Team.Name end
+    return nil
+end
+
+local function getRoleColor(role)
+    if not role then return DefaultRoleColor end
+    for k, c in pairs(RoleColors) do
+        if role:lower():find(k:lower(), 1, true) then return c end
+    end
+    return DefaultRoleColor
+end
+
+-- สีหลอดเลือดตาม %
+local function getHealthColor(pct)
+    if pct > 0.6 then
+        return Color3.fromRGB(60, 200, 80)      -- เขียว
+    elseif pct > 0.3 then
+        return Color3.fromRGB(240, 200, 60)     -- เหลือง
+    else
+        return Color3.fromRGB(230, 60, 60)      -- แดง
+    end
+end
+
+local function createESP(player)
+    if player == LocalPlayer then return end
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "RoleESP"
+    billboard.Size = UDim2.new(0, 170, 0, 90)   -- สูงขึ้นเพื่อรองรับหลอดเลือด
+    billboard.StudsOffset = Vector3.new(0, 3, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = ScreenGui
+
+    -- ชื่อ
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Size = UDim2.new(1, 0, 0.26, 0)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = player.Name
+    nameLabel.TextColor3 = Config.ESPColor
+    nameLabel.TextStrokeTransparency = 0
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextSize = 15
+    nameLabel.Parent = billboard
+
+    -- Role
+    local roleLabel = Instance.new("TextLabel")
+    roleLabel.Size = UDim2.new(1, 0, 0.24, 0)
+    roleLabel.Position = UDim2.new(0, 0, 0.26, 0)
+    roleLabel.BackgroundTransparency = 1
+    roleLabel.Text = ""
+    roleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    roleLabel.TextStrokeTransparency = 0
+    roleLabel.Font = Enum.Font.GothamSemibold
+    roleLabel.TextSize = 14
+    roleLabel.Parent = billboard
+
+    -- หลอดเลือด background
+    local healthBg = Instance.new("Frame")
+    healthBg.Name = "HealthBg"
+    healthBg.Size = UDim2.new(0.85, 0, 0, 8)
+    healthBg.Position = UDim2.new(0.075, 0, 0.55, 0)
+    healthBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    healthBg.BorderSizePixel = 0
+    healthBg.Visible = false
+    healthBg.Parent = billboard
+    Instance.new("UICorner", healthBg).CornerRadius = UDim.new(0, 4)
+
+    -- หลอดเลือด fill
+    local healthFill = Instance.new("Frame")
+    healthFill.Name = "HealthFill"
+    healthFill.Size = UDim2.new(1, 0, 1, 0)
+    healthFill.BackgroundColor3 = Color3.fromRGB(60, 200, 80)
+    healthFill.BorderSizePixel = 0
+    healthFill.Parent = healthBg
+    Instance.new("UICorner", healthFill).CornerRadius = UDim.new(0, 4)
+
+    -- ข้อความ HP/Max
+    local healthText = Instance.new("TextLabel")
+    healthText.Name = "HealthText"
+    healthText.Size = UDim2.new(1, 0, 0.22, 0)
+    healthText.Position = UDim2.new(0, 0, 0.68, 0)
+    healthText.BackgroundTransparency = 1
+    healthText.Text = ""
+    healthText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    healthText.TextStrokeTransparency = 0
+    healthText.Font = Enum.Font.GothamBold
+    healthText.TextSize = 12
+    healthText.Visible = false
+    healthText.Parent = billboard
+
+    -- ระยะทาง
+    local distLabel = Instance.new("TextLabel")
+    distLabel.Size = UDim2.new(1, 0, 0.18, 0)
+    distLabel.Position = UDim2.new(0, 0, 0.82, 0)
+    distLabel.BackgroundTransparency = 1
+    distLabel.Text = ""
+    distLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+    distLabel.TextStrokeTransparency = 0
+    distLabel.Font = Enum.Font.Gotham
+    distLabel.TextSize = 11
+    distLabel.Parent = billboard
+
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Config.ESPColor
+    highlight.FillTransparency = 0.6
+    highlight.OutlineColor = Config.ESPColor
+    highlight.OutlineTransparency = 0
+    highlight.Parent = ScreenGui
+
+    espObjects[player] = {
+        billboard = billboard,
+        name = nameLabel,
+        role = roleLabel,
+        dist = distLabel,
+        healthBg = healthBg,
+        healthFill = healthFill,
+        healthText = healthText,
+        highlight = highlight,
+    }
+end
+
+local function removeESP(player)
+    local d = espObjects[player]
+    if d then
+        if d.billboard then d.billboard:Destroy() end
+        if d.highlight then d.highlight:Destroy() end
+        espObjects[player] = nil
+    end
+end
+
+RunService.RenderStepped:Connect(function()
+    local camera = Workspace.CurrentCamera
+    for player, d in pairs(espObjects) do
+        local char = player.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+        local visible = (Config.ESP or Config.ShowRoles or Config.ShowHealth)
+            and char and hrp and hum and hum.Health > 0
+
+        if visible and Config.ESPTeamCheck and player.Team == LocalPlayer.Team and LocalPlayer.Team ~= nil then
+            visible = false
+        end
+
+        d.billboard.Enabled = visible
+        d.highlight.Enabled = Config.ESP and visible
+
+        if visible then
+            d.billboard.Adornee = hrp
+            if camera then
+                d.dist.Text = math.floor((camera.CFrame.Position - hrp.Position).Magnitude) .. "m"
+            end
+
+            -- Role
+            if Config.ShowRoles then
+                local role = getRole(player)
+                if role then
+                    d.role.Text = "[" .. role .. "]"
+                    d.role.TextColor3 = getRoleColor(role)
+                    d.role.Visible = true
+                else
+                    d.role.Visible = false
+                end
+            else
+                d.role.Visible = false
+            end
+
+            -- Health
+            if Config.ShowHealth then
+                local hp = math.max(0, hum.Health)
+                local maxHp = math.max(1, hum.MaxHealth)
+                local pct = math.clamp(hp / maxHp, 0, 1)
+
+                d.healthBg.Visible = true
+                d.healthText.Visible = true
+                d.healthFill.Size = UDim2.new(pct, 0, 1, 0)
+                d.healthFill.BackgroundColor3 = getHealthColor(pct)
+                d.healthText.Text = string.format("%d / %d", math.floor(hp), math.floor(maxHp))
+                d.healthText.TextColor3 = getHealthColor(pct)
+            else
+                d.healthBg.Visible = false
+                d.healthText.Visible = false
+            end
+        end
+    end
+end)
+
+for _, p in ipairs(Players:GetPlayers()) do
+    if p ~= LocalPlayer then createESP(p) end
+end
+Players.PlayerAdded:Connect(createESP)
+Players.PlayerRemoving:Connect(removeESP)
+
+print("[SimpleCheat] Loaded ✔  | Mobile: " .. tostring(isMobile)
+    .. " | Toggle = " .. Config.ToggleKey.Name
+    .. " | DoubleTap มุมขวาบนบนมือถือ")
